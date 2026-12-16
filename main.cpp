@@ -43,7 +43,6 @@ public:
     bool empty() const { return heap_.empty(); }
     size_t size() const { return heap_.size(); }
     const Item* peek() const { return heap_.empty() ? nullptr : &heap_.front().item; }
-    Item* peekMutable() { return heap_.empty() ? nullptr : &heap_.front().item; }
 
     vector<Item> sortedItems() const {
         vector<Entry> copy = heap_;
@@ -623,8 +622,6 @@ void ERSimulator::walkout(Patient& patient) {
 
 void ERSimulator::freeClinician(Clinician& clinician) {
     { clinician.status = AVAILABLE; clinician.busyRemaining = 0; clinician.patientId = -1; };
-    if (breakInterval_ > 0) {
-    }
 }
 
 double ERSimulator::busyMinutes(ClinicianRole role) const {
