@@ -9,7 +9,8 @@ are treated by a physician, may go for diagnostics while holding their bay, and
 either go home or leave without being seen. Every waiting patient is re-scored
 every minute, so the longest waiter climbs the queue.
 
-Only the standard library is used: nothing to install except a compiler.
+One file, one g++ line, standard library only: nothing to install except a
+compiler.
 
 ## Step 1: get a compiler (Windows)
 
@@ -122,19 +123,22 @@ FAST bays, one nurse and two physicians, and shows in one run:
 
 ## The files
 
-    main.cpp            input reader, patient records, KPI summary, console, main()
-    simulator.hpp       clock, timestep pipeline, rules, the three event types
-    models.hpp          Patient, TreatmentBay, Clinician, the enums, the constants
-    data_structures.hpp hand-written heap, FIFO queue and hash map
+    main.cpp            the whole program, one file, 1,148 lines
     sample_input.txt    the sample from the project description
     demo_rules.txt      a small ER that shows overflow, escalation, breaks, walkout
     Makefile            optional; the g++ line above is enough
+
+Inside main.cpp, top to bottom: the three hand-written data structures
+(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 22-183), the enums and the
+constants, `Patient`, `TreatmentBay`, `Clinician`, the three event types,
+`ERSimulator` (the timestep pipeline and the rules), `IOManager` (input, records,
+KPI summary), `UI` (interactive mode) and `main()`.
 
 ## The requirements, and where each one is
 
 | What the project asks for | Where it is |
 | --- | --- |
-| Discrete-event timestep engine, one minute per step | `simulator.hpp`, `ERSimulator::runStep()` |
+| Discrete-event timestep engine, one minute per step | `ERSimulator::runStep()` |
 | The pipeline: releases, then events, then escalation, then assignment | `processCompletions()`, `processEvents()`, `processEscalationsAndWalkouts()`, `assignResources()` |
 | Input file format and the A / D / L event codes | `main.cpp`, `IOManager::readInput()` |
 | Triage by a nurse, 2 timesteps | `assignResources()`, `TRIAGE_DURATION` |
@@ -149,13 +153,14 @@ FAST bays, one nurse and two physicians, and shows in one run:
 | The four KPI groups | `IOManager::summaryLines()` |
 | Interactive mode snapshots | `UI::show()` |
 | Silent mode | `ERSimulator::run()`; `main()` writes the file |
-| Suggested classes (ERSimulator, Patient, TreatmentBay, Clinician, Event, IOManager, UI) | one class each, across the four files |
+| Suggested classes (ERSimulator, Patient, TreatmentBay, Clinician, Event, IOManager, UI) | one class each, all in `main.cpp` |
 | No global variables | every piece of state is a member of `ERSimulator` |
 | Deterministic tie-breaking | `WaitKey`: score, then arrival time, then patient id |
 
 ## The data structures
 
-The course grades the structures, so three are written out by hand:
+The course grades the structures, so three are written out by hand at the top
+of `main.cpp` (lines 22-183, about 160 lines):
 
 - **`PriorityQueue`**: a binary min-heap with `siftUp` / `siftDown`. It holds the
   event list (keyed by timestep) and the three zone waitlists (keyed by
@@ -175,7 +180,7 @@ The course grades the structures, so three are written out by hand:
 - **Alpha** in the priority score is 10: the description leaves it to the
   developer. With `(6 - ESI) * 100`, ten points per escalation step means a
   patient gains a full acuity level after ten threshold periods. It is one named
-  constant, `ESCALATION_ALPHA`, in `models.hpp`.
+  constant, `ESCALATION_ALPHA`, at the top of `main.cpp`.
 - **The zone waitlists are rebuilt every minute**, because the score depends on
   how long a patient has waited; a heap keyed once at arrival would go stale.
 - **A physician stays with a patient** from the bay assignment until discharge,
