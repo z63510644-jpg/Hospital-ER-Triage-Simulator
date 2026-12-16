@@ -204,146 +204,78 @@ string statusName(PatientStatus status) {
     }
 }
 
-class Patient {
-public:
+struct Patient {
     Patient(int pid, int esi, Zone zone, int maxWait, int treatLen, int arrival)
-        : pid(pid), esi(esi), zone(zone), maxWait(maxWait),
-          treatLen(treatLen), arrival(arrival) {}
+        : pid(pid), esi(esi), zone(zone), maxWait(maxWait), treatLen(treatLen), arrival(arrival) {}
 
-    void setStatus(PatientStatus status) { this->status = status; }
-
-    void setTriageTime(int ts) { triageTime = ts; }
-    void setBayTime(int ts) { bayTime = ts; }
-    void setDeparture(int ts) { departure = ts; }
-
-    void setTriageLeft(int value) { triageRemaining = value; }
-    void tickTriage() { --triageRemaining; }
-
-    void setDiagLeft(int value) { diagnosticsRemaining = value; }
-    void tickDiag() { --diagnosticsRemaining; }
-
-    void setTreatLeft(int value) { treatLeft = value; }
-    void tickTreat() { --treatLeft; }
-
-    void addTriageService() { ++serviceTriage_; }
-    void addDiagnosticsService() { ++serviceDiagnostics_; }
-    void addTreatmentService() { ++serviceTreatment_; }
-    int serviceTime() const { return serviceTriage_ + serviceDiagnostics_ + serviceTreatment_; }
-
-    int score(int now, int escThreshold) const {
-        int steps = escThreshold > 0 ? (now - arrival) / escThreshold : 0;
-        return (6 - esi) * 100 + ESCALATION_ALPHA * steps;
-    }
-
-    void setEscalated() { escalated = true; }
-
-    int waitingTime() const {
-        if (status == LEFT_LWBS) return departure - arrival;
-        return bayTime - arrival;
-    }
-
-    int pid;
-    int esi;
+    int pid, esi;
     Zone zone;
-    int maxWait;
-    int treatLen;
-    int arrival;
-    int triageTime = 0;
-    int bayTime = 0;
-    int departure = 0;
+    int maxWait, treatLen, arrival;
+    int triageTime = 0, bayTime = 0, departure = 0;
     PatientStatus status = WAITING_TRIAGE;
-    int triageRemaining = 0;
-    int diagnosticsRemaining = 0;
-    int treatLeft = 0;
-    int serviceTriage_ = 0;
-    int serviceDiagnostics_ = 0;
-    int serviceTreatment_ = 0;
+    int triageRemaining = 0, diagnosticsRemaining = 0, treatLeft = 0;
+    int serviceTriage_ = 0, serviceDiagnostics_ = 0, serviceTreatment_ = 0;
     bool escalated = false;
 };
 
-class TreatmentBay {
-public:
-    TreatmentBay() : id(0), zone(RESUS), status(BAY_FREE), patientId(-1), remaining(0) {}
+int score(const Patient& p, int now, int escThreshold) {
+    int steps = escThreshold > 0 ? (now - p.arrival) / escThreshold : 0;
+    return (6 - p.esi) * 100 + ESCALATION_ALPHA * steps;
+}
 
-    TreatmentBay(int id, Zone zone) : id(id), zone(zone), status(BAY_FREE), patientId(-1), remaining(0) {}
+int waitingTime(const Patient& p) {
+    if (p.status == LEFT_LWBS) return p.departure - p.arrival;
+    return p.bayTime - p.arrival;
+}
 
-    void occupy(int pid, int duration) {
-        status = BAY_OCCUPIED;
-        patientId = pid;
-        remaining = duration;
-    }
-    void tick() { --remaining; }
-    void startClean() {
-        status = BAY_CLEANING;
-        patientId = -1;
-        remaining = CLEANING_DURATION;
-    }
-    void free() {
-        status = BAY_FREE;
-        patientId = -1;
-        remaining = 0;
-    }
+int serviceTime(const Patient& p) {
+    return p.serviceTriage_ + p.serviceDiagnostics_ + p.serviceTreatment_;
+}
+
+struct TreatmentBay {
+    TreatmentBay(int id, Zone zone) : id(id), zone(zone) {}
 
     int id;
     Zone zone;
-    BayStatus status;
-    int patientId;
-    int remaining;
+    BayStatus status = BAY_FREE;
+    int patientId = -1;
+    int remaining = 0;
 };
 
-class Clinician {
-public:
-    Clinician() : id(0), role(TRIAGE_NURSE), status(AVAILABLE), busyRemaining(0),
-                  handled_(0), breakRemaining_(0), patientId(-1) {}
-
-    Clinician(int id, ClinicianRole role) : id(id), role(role), status(AVAILABLE), busyRemaining(0),
-          handled_(0), breakRemaining_(0), patientId(-1) {}
-
-    bool isAvailable() const { return status == AVAILABLE; }
-
-    void startWork(int pid, int duration) {
-        status = BUSY;
-        busyRemaining = duration;
-        patientId = pid;
-    }
-
-    void release() {
-        status = AVAILABLE;
-        busyRemaining = 0;
-        patientId = -1;
-    }
-
-    bool tick(int breakEvery, int breakLen) {
-        if (status == ON_BREAK) {
-            --breakRemaining_;
-            if (breakRemaining_ <= 0) {
-                status = AVAILABLE;
-                breakRemaining_ = 0;
-            }
-            return false;
-        }
-        if (status != BUSY) return false;
-        --busyRemaining;
-        if (busyRemaining > 0) return false;
-        status = AVAILABLE;
-        patientId = -1;
-        ++handled_;
-        if (breakEvery > 0 && handled_ >= breakEvery) {
-            handled_ = 0;
-            status = ON_BREAK;
-            breakRemaining_ = breakLen;
-        }
-        return true;
-    }
+struct Clinician {
+    Clinician(int id, ClinicianRole role) : id(id), role(role) {}
 
     int id;
     ClinicianRole role;
-    ClinicianStatus status;
-    int busyRemaining;
-    int handled_;
-    int breakRemaining_;
-    int patientId;
+    ClinicianStatus status = AVAILABLE;
+    int busyRemaining = 0;
+    int handled_ = 0;
+    int breakRemaining_ = 0;
+    int patientId = -1;
 };
+
+bool tickClinician(Clinician& c, int breakEvery, int breakLen) {
+    if (c.status == ON_BREAK) {
+        --c.breakRemaining_;
+        if (c.breakRemaining_ <= 0) {
+            c.status = AVAILABLE;
+            c.breakRemaining_ = 0;
+        }
+        return false;
+    }
+    if (c.status != BUSY) return false;
+    --c.busyRemaining;
+    if (c.busyRemaining > 0) return false;
+    c.status = AVAILABLE;
+    c.patientId = -1;
+    ++c.handled_;
+    if (breakEvery > 0 && c.handled_ >= breakEvery) {
+        c.handled_ = 0;
+        c.status = ON_BREAK;
+        c.breakRemaining_ = breakLen;
+    }
+    return true;
+}
 
 class ERSimulator;
 
@@ -491,20 +423,20 @@ void ERSimulator::log(const string& line) {
 
 void ERSimulator::doCompletions() {
     for (size_t i = 0; i < patients.size(); ++i) {
-        if (patients[i]->status == IN_TRIAGE) patients[i]->addTriageService();
+        if (patients[i]->status == IN_TRIAGE) ++patients[i]->serviceTriage_;
     }
 
     for (size_t i = 0; i < nurses.size(); ++i) {
         Clinician& nurse = nurses[i];
         if (nurse.status != BUSY) {
-            nurse.tick(breakInterval_, breakDuration_);
+            tickClinician(nurse, breakInterval_, breakDuration_);
             continue;
         }
         int pid = nurse.patientId;
-        if (nurse.tick(breakInterval_, breakDuration_)) {
+        if (tickClinician(nurse, breakInterval_, breakDuration_)) {
             Patient* patient = index_.find(pid);
             if (patient != nullptr && patient->status == IN_TRIAGE) {
-                patient->setStatus(WAITING_BAY);
+                patient->status = WAITING_BAY;
                 log(to_string(clock) + " triage done: " + to_string(pid));
             }
         }
@@ -513,29 +445,29 @@ void ERSimulator::doCompletions() {
     for (size_t i = 0; i < bays.size(); ++i) {
         TreatmentBay& bay = bays[i];
         if (bay.status == BAY_CLEANING) {
-            bay.tick();
-            if (bay.remaining <= 0) bay.free();
+            --bay.remaining;
+            if (bay.remaining <= 0) { bay.status = BAY_FREE; bay.patientId = -1; bay.remaining = 0; };
             continue;
         }
         if (bay.status != BAY_OCCUPIED) continue;
 
         Patient* patient = index_.find(bay.patientId);
         if (patient == nullptr) {
-            bay.free();
+            { bay.status = BAY_FREE; bay.patientId = -1; bay.remaining = 0; };
             continue;
         }
         if (patient->status == IN_DIAGNOSTICS) {
-            patient->addDiagnosticsService();
-            patient->tickDiag();
+            ++patient->serviceDiagnostics_;
+            --patient->diagnosticsRemaining;
             if (patient->diagnosticsRemaining <= 0) {
-                patient->setStatus(IN_TREATMENT);
+                patient->status = IN_TREATMENT;
                 log(to_string(clock) + " diagnostics done: " + to_string(patient->pid));
             }
             continue;
         }
-        patient->addTreatmentService();
-        patient->tickTreat();
-        bay.tick();
+        ++patient->serviceTreatment_;
+        --patient->treatLeft;
+        --bay.remaining;
         if (patient->treatLeft <= 0) discharge(*patient);
     }
 }
@@ -555,7 +487,7 @@ void ERSimulator::doEscalations() {
         if (patient.status != WAITING_TRIAGE && patient.status != WAITING_BAY) continue;
         int waited = clock - patient.arrival;
         if (!patient.escalated && escThreshold > 0 && waited >= escThreshold) {
-            patient.setEscalated();
+            patient.escalated = true;
             ++escalated;
             log(to_string(clock) + " escalated: " + to_string(patient.pid) +
                 " (waiting " + to_string(waited) + ")");
@@ -571,7 +503,7 @@ void ERSimulator::rebuildQueues() {
         Patient& patient = *patients[i];
         if (patient.status != WAITING_BAY) continue;
         WaitKey key;
-        key.negScore = -patient.score(clock, escThreshold);
+        key.negScore = -score(patient, clock, escThreshold);
         key.arrival = patient.arrival;
         key.pid = patient.pid;
         zoneQueues_[patient.zone].push(key, patient.pid);
@@ -582,7 +514,7 @@ void ERSimulator::assign() {
     while (true) {
         Clinician* nurse = nullptr;
         for (size_t i = 0; i < nurses.size(); ++i) {
-            if (nurses[i].isAvailable()) {
+            if (nurses[i].status == AVAILABLE) {
                 nurse = &nurses[i];
                 break;
             }
@@ -591,10 +523,10 @@ void ERSimulator::assign() {
         int pid = triageQueue_.pop();
         Patient* patient = index_.find(pid);
         if (patient == nullptr || patient->status != WAITING_TRIAGE) continue;
-        patient->setStatus(IN_TRIAGE);
-        patient->setTriageTime(clock);
-        patient->setTriageLeft(TRIAGE_DURATION);
-        nurse->startWork(pid, TRIAGE_DURATION);
+        patient->status = IN_TRIAGE;
+        patient->triageTime = clock;
+        patient->triageRemaining = TRIAGE_DURATION;
+        { nurse->status = BUSY; nurse->busyRemaining = TRIAGE_DURATION; nurse->patientId = pid; };
         log(to_string(clock) + " triage start: " + to_string(pid) + " nurse " + to_string(nurse->id));
     }
 
@@ -621,11 +553,11 @@ void ERSimulator::assign() {
             if (physician == nullptr) break;
 
             zoneQueues_[z].pop();
-            patient->setStatus(IN_TREATMENT);
-            patient->setBayTime(clock);
-            patient->setTreatLeft(patient->treatLen);
-            bay->occupy(pid, patient->treatLen);
-            physician->startWork(pid, patient->treatLen);
+            patient->status = IN_TREATMENT;
+            patient->bayTime = clock;
+            patient->treatLeft = patient->treatLen;
+            { bay->status = BAY_OCCUPIED; bay->patientId = pid; bay->remaining = patient->treatLen; };
+            { physician->status = BUSY; physician->busyRemaining = patient->treatLen; physician->patientId = pid; };
             log(to_string(clock) + " bay " + to_string(bay->id) + " " +
                 zoneName(bay->zone) + ": patient " + to_string(pid) + " physician " + to_string(physician->id));
         }
@@ -646,7 +578,7 @@ TreatmentBay* ERSimulator::freeBayFor(Zone zone, int esi) {
 
 Clinician* ERSimulator::freeDoc() {
     for (size_t i = 0; i < physicians.size(); ++i) {
-        if (physicians[i].isAvailable()) return &physicians[i];
+        if (physicians[i].status == AVAILABLE) return &physicians[i];
     }
     return nullptr;
 }
@@ -658,9 +590,9 @@ void ERSimulator::arrive(int pid, int esi, Zone zone, int maxWait, int treatment
     Patient* stored = patients.back().get();
     log(to_string(clock) + " arrival: " + to_string(pid) + " ESI " + to_string(esi) + " " + zoneName(zone));
     if (esi == 1) {
-        stored->setStatus(WAITING_BAY);   // ESI 1 bypasses triage
+        stored->status = WAITING_BAY;   // ESI 1 bypasses triage
     } else {
-        stored->setStatus(WAITING_TRIAGE);
+        stored->status = WAITING_TRIAGE;
         triageQueue_.push(pid);
     }
 }
@@ -671,8 +603,8 @@ void ERSimulator::startDiag(int pid, int duration) {
         log(to_string(clock) + " diagnostics ignored: " + to_string(pid));
         return;
     }
-    patient->setStatus(IN_DIAGNOSTICS);
-    patient->setDiagLeft(duration);
+    patient->status = IN_DIAGNOSTICS;
+    patient->diagnosticsRemaining = duration;
     log(to_string(clock) + " diagnostics start: " + to_string(pid) + " for " + to_string(duration));
 }
 
@@ -690,11 +622,11 @@ void ERSimulator::leave(int pid) {
 }
 
 void ERSimulator::discharge(Patient& patient) {
-    patient.setDeparture(clock);
-    patient.setStatus(DISCHARGED);
+    patient.departure = clock;
+    patient.status = DISCHARGED;
     completed.push_back(&patient);
     for (size_t i = 0; i < bays.size(); ++i) {
-        if (bays[i].patientId == patient.pid) bays[i].startClean();
+        if (bays[i].patientId == patient.pid) { bays[i].status = BAY_CLEANING; bays[i].patientId = -1; bays[i].remaining = CLEANING_DURATION; };
     }
     for (size_t i = 0; i < physicians.size(); ++i) {
         if (physicians[i].patientId == patient.pid) freeClinician(physicians[i]);
@@ -703,14 +635,14 @@ void ERSimulator::discharge(Patient& patient) {
 }
 
 void ERSimulator::walkout(Patient& patient) {
-    patient.setDeparture(clock);
-    patient.setStatus(LEFT_LWBS);
+    patient.departure = clock;
+    patient.status = LEFT_LWBS;
     completed.push_back(&patient);
     log(to_string(clock) + " left without being seen: " + to_string(patient.pid));
 }
 
 void ERSimulator::freeClinician(Clinician& clinician) {
-    clinician.release();
+    { clinician.status = AVAILABLE; clinician.busyRemaining = 0; clinician.patientId = -1; };
     if (breakInterval_ > 0) {
     }
 }
@@ -834,7 +766,7 @@ public:
             Patient& patient = *records[i];
             lines.push_back(to_string(patient.departure) + " " + to_string(patient.pid) +
                             " " + to_string(patient.esi) + " " + to_string(patient.arrival) + " " +
-                            to_string(patient.waitingTime()) + " " + to_string(patient.serviceTime()) + " " +
+                            to_string(waitingTime(patient)) + " " + to_string(serviceTime(patient)) + " " +
                             statusName(patient.status));
         }
         return lines;
@@ -849,9 +781,9 @@ public:
             Patient& p = *records[i];
             (p.status == DISCHARGED ? discharged : lwbs) += 1;
             perEsi[p.esi] += 1;
-            waitSum[p.esi] += p.waitingTime();
-            waitTotal += p.waitingTime();
-            serviceTotal += p.serviceTime();
+            waitSum[p.esi] += waitingTime(p);
+            waitTotal += waitingTime(p);
+            serviceTotal += serviceTime(p);
         }
         double minutes = sim.clock > 0 ? sim.clock : 1;
         vector<string> lines;
@@ -946,7 +878,7 @@ private:
                 for (size_t i = 0; i < waiting.size() && shown < 3; ++i, ++shown) {
                     Patient* patient = simulator.patient(waiting[i]);
                     if (patient != nullptr) cout << "  " << patient->pid << " score "
-                        << patient->score(simulator.clock, simulator.escThreshold);
+                        << score(*patient, simulator.clock, simulator.escThreshold);
                 }
             }
             cout << "\n";
