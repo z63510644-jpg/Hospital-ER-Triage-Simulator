@@ -67,6 +67,8 @@ public:
         simulator.configure(resus, acute, fast, nurses, physicians, threshold, breakInterval,
                             breakDuration);
 
+        if (physicians <= 0) throw std::runtime_error("the configuration needs at least one physician");
+
         int eventCount = std::stoi(next());
         for (int i = 0; i < eventCount; ++i) {
             std::istringstream parts(next());
@@ -76,14 +78,23 @@ public:
                 int ts, pid, esi, maxWait, treatment;
                 std::string zone;
                 parts >> ts >> pid >> esi >> zone >> maxWait >> treatment;
-                simulator.addEvent(new ArrivalEvent(ts, pid, esi, zoneFromName(zone), maxWait, treatment));
+                if (ts < 1) throw std::runtime_error("event at timestep 0: timesteps start at 1");
+                Zone arrivalZone = zoneFromName(zone);
+                int available = arrivalZone == RESUS ? resus : arrivalZone == ACUTE ? acute : fast;
+                if (available <= 0) {
+                    throw std::runtime_error("patient " + std::to_string(pid) + " needs a " + zone +
+                                             " bay but the configuration has none");
+                }
+                simulator.addEvent(new ArrivalEvent(ts, pid, esi, arrivalZone, maxWait, treatment));
             } else if (code == "D") {
                 int ts, pid, duration;
                 parts >> ts >> pid >> duration;
+                if (ts < 1) throw std::runtime_error("event at timestep 0: timesteps start at 1");
                 simulator.addEvent(new DiagnosticEvent(ts, pid, duration));
             } else if (code == "L") {
                 int ts, pid;
                 parts >> ts >> pid;
+                if (ts < 1) throw std::runtime_error("event at timestep 0: timesteps start at 1");
                 simulator.addEvent(new LeaveEvent(ts, pid));
             } else {
                 throw std::runtime_error("unknown event code: " + code);
