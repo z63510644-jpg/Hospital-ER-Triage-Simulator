@@ -347,43 +347,10 @@ public:
 
 class ERSimulator;
 
-class Event {
-public:
-    explicit Event(int ts) : ts(ts) {}
-    virtual ~Event() {}
-    virtual void execute(ERSimulator& simulator) = 0;
-
-    int ts;
-};
-
-class ArrivalEvent : public Event {
-public:
-    ArrivalEvent(int ts, int pid, int esi, Zone zone, int maxWait, int treatment)
-        : Event(ts), pid(pid), esi(esi), zone(zone), maxWait(maxWait), treatment(treatment) {}
-    void execute(ERSimulator& simulator) override;
-
-    int pid;
-    int esi;
+struct Event {
+    char type;               // 'A' arrival, 'D' diagnostics, 'L' leave
+    int ts, pid, esi, maxWait, treatment, duration;
     Zone zone;
-    int maxWait;
-    int treatment;
-};
-
-class DiagnosticEvent : public Event {
-public:
-    DiagnosticEvent(int ts, int pid, int duration) : Event(ts), pid(pid), duration(duration) {}
-    void execute(ERSimulator& simulator) override;
-
-    int pid;
-    int duration;
-};
-
-class LeaveEvent : public Event {
-public:
-    LeaveEvent(int ts, int pid) : Event(ts), pid(pid) {}
-    void execute(ERSimulator& simulator) override;
-
-    int pid;
 };
 
 struct WaitKey {
@@ -403,7 +370,7 @@ public:
     void configure(int resus, int acute, int fast, int nurses, int physicians,
                    int escThreshold, int breakEvery, int breakLen);
 
-    void addEvent(Event* event);
+    void addEvent(const Event& event);
     void run();
     bool runStep();
 
@@ -425,9 +392,8 @@ public:
     int activeCount() const;
 
 public:
-    Event* nextEvent() {
-        Event** slot = events_.peekMutable();
-        return slot == nullptr ? nullptr : *slot;
+    const Event* nextEvent() const {
+        return events_.peek();
     }
     void doCompletions();
     void doEvents();
@@ -446,8 +412,7 @@ public:
     int breakInterval_ = 5;
     int breakDuration_ = 3;
 
-    PriorityQueue<int, Event*> events_;
-    vector<unique_ptr<Event>> ownedEvents_;
+    PriorityQueue<int, Event> events_;
     vector<unique_ptr<Patient>> patients;
     PatientIndex index_;
     vector<TreatmentBay> bays;
@@ -481,9 +446,8 @@ void ERSimulator::configure(int resus, int acute, int fast, int nurseN, int docN
     for (int i = 1; i <= docN; ++i) physicians.push_back(Clinician(i, PHYSICIAN));
 }
 
-void ERSimulator::addEvent(Event* event) {
-    ownedEvents_.emplace_back(event);
-    events_.push(event->ts, event);
+void ERSimulator::addEvent(const Event& event) {
+    events_.push(event.ts, event);
 }
 
 bool ERSimulator::finished() const {
@@ -578,8 +542,10 @@ void ERSimulator::doCompletions() {
 
 void ERSimulator::doEvents() {
     while (!events_.empty() && nextEvent()->ts == clock) {
-        Event* event = events_.pop();
-        event->execute(*this);
+        Event event = events_.pop();
+        if (event.type == 'A') arrive(event.pid, event.esi, event.zone, event.maxWait, event.treatment);
+        else if (event.type == 'D') startDiag(event.pid, event.duration);
+        else leave(event.pid);
     }
 }
 
@@ -771,15 +737,8 @@ int ERSimulator::activeCount() const {
     return count;
 }
 
-void ArrivalEvent::execute(ERSimulator& simulator) {
-    simulator.arrive(pid, esi, zone, maxWait, treatment);
-}
 
-void DiagnosticEvent::execute(ERSimulator& simulator) {
-    simulator.startDiag(pid, duration);
-}
 
-void LeaveEvent::execute(ERSimulator& simulator) { simulator.leave(pid); }
 
 // Hospital Emergency Room & Triage Flow Simulator.
 // Build:  g++ -std=c++17 -O2 -o er_sim main.cpp
@@ -847,17 +806,17 @@ public:
                     throw runtime_error("patient " + to_string(pid) + " needs a " + zone +
                                              " bay but the configuration has none");
                 }
-                simulator.addEvent(new ArrivalEvent(ts, pid, esi, arrivalZone, maxWait, treatment));
+                simulator.addEvent(Event{'A', ts, pid, esi, maxWait, treatment, 0, arrivalZone});
             } else if (code == "D") {
                 int ts, pid, duration;
                 parts >> ts >> pid >> duration;
                 if (ts < 1) throw runtime_error("event at timestep 0: timesteps start at 1");
-                simulator.addEvent(new DiagnosticEvent(ts, pid, duration));
+                simulator.addEvent(Event{'D', ts, pid, 0, 0, 0, duration, ACUTE});
             } else if (code == "L") {
                 int ts, pid;
                 parts >> ts >> pid;
                 if (ts < 1) throw runtime_error("event at timestep 0: timesteps start at 1");
-                simulator.addEvent(new LeaveEvent(ts, pid));
+                simulator.addEvent(Event{'L', ts, pid, 0, 0, 0, 0, ACUTE});
             } else {
                 throw runtime_error("unknown event code: " + code);
             }
