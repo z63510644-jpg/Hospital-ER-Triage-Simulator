@@ -123,13 +123,13 @@ FAST bays, one nurse and two physicians, and shows in one run:
 
 ## The files
 
-    main.cpp            the whole program, one file, 944 lines
+    main.cpp            the whole program, one file, 941 lines
     sample_input.txt    the sample from the project description
     demo_rules.txt      a small ER that shows overflow, escalation, breaks, walkout
     Makefile            optional; the g++ line above is enough
 
 Inside main.cpp, top to bottom: the three hand-written data structures
-(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 21-165), the enums and the
+(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 21-164), the enums and the
 constants, the plain structs `Patient`, `TreatmentBay` and `Clinician` with
 their free functions, the event struct,
 `ERSimulator` (the timestep pipeline and the rules), `IOManager` (input, records,
@@ -140,28 +140,28 @@ KPI summary), `UI` (interactive mode) and `main()`.
 | What the project asks for | Where it is |
 | --- | --- |
 | Discrete-event timestep engine, one minute per step | `ERSimulator::runStep()` |
-| The pipeline: releases, then events, then escalation, then assignment | `processCompletions()`, `processEvents()`, `processEscalationsAndWalkouts()`, `assignResources()` |
+| The pipeline: releases, then events, then escalation, then assignment | `doCompletions()`, `doEvents()`, `doEscalations()`, `assign()` |
 | Input file format and the A / D / L event codes | `main.cpp`, `IOManager::readInput()` |
-| Triage by a nurse, 2 timesteps | `assignResources()`, `TRIAGE_DURATION` |
+| Triage by a nurse, 2 timesteps | `assign()`, `TRIAGE_DURATION` |
 | ESI 1 bypasses triage | `ERSimulator::arrive()` |
-| Clinical zones and bays with Free / Occupied / Cleaning | `TreatmentBay`, `processCompletions()` |
+| Clinical zones and bays with Free / Occupied / Cleaning | `TreatmentBay`, `doCompletions()` |
 | ESI 1 overflow into a free ACUTE bay | `freeBayFor()` |
-| Nurses and physicians with break counters | `Clinician::tick()`, `breakInterval`, `breakDuration` |
-| Diagnostics holding the bay | `startDiagnostics()`, the diagnostics branch of `processCompletions()` |
-| Dynamic acuity escalation | `Patient::priorityScore()`, `processEscalationsAndWalkouts()` |
-| Walkouts (LWBS) | `walkout()`, the MaxWait check in `processEscalationsAndWalkouts()` |
-| Output records `DT PID ESI AT WT ST Status`, sorted by DT | `IOManager::patientLines()` |
-| The four KPI groups | `IOManager::summaryLines()` |
+| Nurses and physicians with break counters | `tickClinician()`, `breakInterval_`, `breakDuration_` |
+| Diagnostics holding the bay | `startDiag()`, the diagnostics branch of `doCompletions()` |
+| Dynamic acuity escalation | `score()`, `doEscalations()` |
+| Walkouts (LWBS) | `walkout()`, the MaxWait check in `doEscalations()` |
+| Output records `DT PID ESI AT WT ST Status`, sorted by DT | `IOManager::records()` |
+| The four KPI groups | `IOManager::summary()` |
 | Interactive mode snapshots | `UI::show()` |
 | Silent mode | `ERSimulator::run()`; `main()` writes the file |
-| Suggested classes (ERSimulator, Patient, TreatmentBay, Clinician, Event, IOManager, UI) | one class each, all in `main.cpp` |
-| No global variables | every piece of state is a member of `ERSimulator` |
+| Suggested classes (ERSimulator, Patient, TreatmentBay, Clinician, Event, IOManager, UI) | one type each, all in `main.cpp` |
+| No global variables | every piece of mutable state is a member of `ERSimulator`; the only file-scope names are the three `const int` constants |
 | Deterministic tie-breaking | `WaitKey`: score, then arrival time, then patient id |
 
 ## The data structures
 
 The course grades the structures, so three are written out by hand at the top
-of `main.cpp` (lines 21-165, about 145 lines):
+of `main.cpp` (lines 21-164, about 144 lines):
 
 - **`PriorityQueue`**: a binary min-heap with `siftUp` / `siftDown`. It holds the
   event list (keyed by timestep) and the three zone waitlists (keyed by
