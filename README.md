@@ -123,7 +123,7 @@ FAST bays, one nurse and two physicians, and shows in one run:
 
 ## The files
 
-    main.cpp            the whole program, one file, 978 lines
+    main.cpp            the whole program, one file, 944 lines
     sample_input.txt    the sample from the project description
     demo_rules.txt      a small ER that shows overflow, escalation, breaks, walkout
     Makefile            optional; the g++ line above is enough
