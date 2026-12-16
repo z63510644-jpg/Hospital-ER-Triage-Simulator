@@ -9,8 +9,11 @@ are treated by a physician, may go for diagnostics while holding their bay, and
 either go home or leave without being seen. Every waiting patient is re-scored
 every minute, so the longest waiter climbs the queue.
 
-One file, one g++ line, standard library only: nothing to install except a
-compiler.
+One file, one g++ line, and only what the nine lectures cover: arrays made with
+`new[]` and released with `delete[]`, structs and classes, functions and
+references, a linked list, a circular queue, a priority queue kept as an ordered
+array, hashing with separate chaining, and selection sort. No templates, no STL
+containers, no smart pointers, no heap.
 
 ## Step 1: get a compiler (Windows)
 
@@ -123,15 +126,16 @@ FAST bays, one nurse and two physicians, and shows in one run:
 
 ## The files
 
-    main.cpp            the whole program, one file, 941 lines
+    main.cpp            the whole program, one file, 1288 lines
     sample_input.txt    the sample from the project description
     demo_rules.txt      a small ER that shows overflow, escalation, breaks, walkout
     Makefile            optional; the g++ line above is enough
 
-Inside main.cpp, top to bottom: the three hand-written data structures
-(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 21-164), the enums and the
+Inside main.cpp, top to bottom: the hand-written containers (`PatientList`,
+`StringList`, `FifoQueue`, `PatientIndex`, lines 22-204), the enums and the
 constants, the plain structs `Patient`, `TreatmentBay` and `Clinician` with
-their free functions, the event struct,
+their free functions, `BayList` and `ClinicianList`, the event struct and
+`WaitKey`, the priority queue in its two forms (`EventQueue`, `WaitQueue`),
 `ERSimulator` (the timestep pipeline and the rules), `IOManager` (input, records,
 KPI summary), `UI` (interactive mode) and `main()`.
 
@@ -155,22 +159,40 @@ KPI summary), `UI` (interactive mode) and `main()`.
 | Interactive mode snapshots | `UI::show()` |
 | Silent mode | `ERSimulator::run()`; `main()` writes the file |
 | Suggested classes (ERSimulator, Patient, TreatmentBay, Clinician, Event, IOManager, UI) | one type each, all in `main.cpp` |
-| No global variables | every piece of mutable state is a member of `ERSimulator`; the only file-scope names are the three `const int` constants |
+| No global variables | every piece of mutable state is a member of `ERSimulator`; the only file-scope variables are the three `const int` constants |
 | Deterministic tie-breaking | `WaitKey`: score, then arrival time, then patient id |
 
 ## The data structures
 
-The course grades the structures, so three are written out by hand at the top
-of `main.cpp` (lines 21-164, about 144 lines):
+The course grades the structures, so every one of them is written out by hand,
+and each one is a lecture topic:
 
-- **`PriorityQueue`**: a binary min-heap with `siftUp` / `siftDown`. It holds the
-  event list (keyed by timestep) and the three zone waitlists (keyed by
-  `WaitKey`).
-- **`FifoQueue`**: a circular buffer, O(1) push and pop. It is the triage line,
-  where the docx asks for a plain FIFO queue.
-- **`PatientIndex`**: a hash map from patient id to `Patient*`, with chained
-  buckets, so a `D` or `L` event finds its patient in constant time instead of
-  searching.
+| Structure | Where | Cost |
+| --- | --- | --- |
+| Growable array, `new[]` and `delete[]` | `PatientList` (22), `StringList` (54), `BayList` (289), `ClinicianList` (357) | add O(1) amortised, doubling when full |
+| Circular queue, lecture 5 | `FifoQueue` (91) | push O(1), pop O(1) |
+| Hash table with separate chaining, lecture 8 | `PatientIndex` (137) | find O(1) on average |
+| Priority queue, kept as an ordered array, no heap | `EventQueue` (417), `WaitQueue` (492) | insert O(n), extract O(1) |
+| Selection sort, lecture 9 | `IOManager::records()` (1058) | O(n^2) |
+
+- **`PatientList`, `StringList`, `BayList`, `ClinicianList`**: one pattern
+  repeated per element type, because the course has no templates. Each one
+  allocates with `new[]`, doubles when it fills up, copies the old contents into
+  the bigger array, and frees both the array and, where it owns them, the
+  objects in it. Copying is switched off (private copy constructor and
+  assignment), so nothing can be freed twice.
+- **`FifoQueue`**: a circular array, so push and pop are O(1) and nothing is
+  shifted. It is the triage line, where the docx asks for a plain FIFO queue.
+- **`PatientIndex`**: a fixed array of 64 buckets, each bucket a short linked
+  list of nodes, so a `D` or `L` event finds its patient without searching the
+  patient list. The index only borrows the patients; the simulator owns them.
+- **`EventQueue` and `WaitQueue`**: the same priority queue written twice, once
+  keyed by timestep for the event list and once keyed by `WaitKey` for a zone
+  waitlist. Insert walks along the array to the right place and shifts the tail
+  up by one; extract takes the front. Ties keep their insertion order, so two
+  events at the same timestep are handled in the order they were read.
+- **Selection sort in `IOManager::records()`**: sorts the completed patients by
+  departure time, then by patient id, before the records are printed.
 
 ## Assumptions worth knowing before the discussion
 
@@ -183,7 +205,7 @@ of `main.cpp` (lines 21-164, about 144 lines):
   patient gains a full acuity level after ten threshold periods. It is one named
   constant, `ESCALATION_ALPHA`, at the top of `main.cpp`.
 - **The zone waitlists are rebuilt every minute**, because the score depends on
-  how long a patient has waited; a heap keyed once at arrival would go stale.
+  how long a patient has waited; a queue keyed once at arrival would go stale.
 - **A physician stays with a patient** from the bay assignment until discharge,
   including the diagnostic period, and is freed at discharge.
 - **Ties** are broken by priority score, then earlier arrival, then smaller
