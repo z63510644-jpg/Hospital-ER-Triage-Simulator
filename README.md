@@ -123,13 +123,13 @@ FAST bays, one nurse and two physicians, and shows in one run:
 
 ## The files
 
-    main.cpp            the whole program, one file, 1,148 lines
+    main.cpp            the whole program, one file, 1,143 lines
     sample_input.txt    the sample from the project description
     demo_rules.txt      a small ER that shows overflow, escalation, breaks, walkout
     Makefile            optional; the g++ line above is enough
 
 Inside main.cpp, top to bottom: the three hand-written data structures
-(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 22-183), the enums and the
+(`PriorityQueue`, `FifoQueue`, `PatientIndex`, lines 20-182), the enums and the
 constants, `Patient`, `TreatmentBay`, `Clinician`, the three event types,
 `ERSimulator` (the timestep pipeline and the rules), `IOManager` (input, records,
 KPI summary), `UI` (interactive mode) and `main()`.
@@ -160,7 +160,7 @@ KPI summary), `UI` (interactive mode) and `main()`.
 ## The data structures
 
 The course grades the structures, so three are written out by hand at the top
-of `main.cpp` (lines 22-183, about 160 lines):
+of `main.cpp` (lines 20-182, about 160 lines):
 
 - **`PriorityQueue`**: a binary min-heap with `siftUp` / `siftDown`. It holds the
   event list (keyed by timestep) and the three zone waitlists (keyed by
